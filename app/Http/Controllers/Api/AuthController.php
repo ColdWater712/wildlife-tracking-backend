@@ -26,11 +26,18 @@ class AuthController extends ApiController
 
         $login = $request->filled('email') ? Str::lower($request->email) : $request->username;
         $throttleKey = 'login:'.$login.'|'.$request->ip();
+        $accountThrottleKey = 'login-account:'.Str::lower((string) $login);
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
 
             return $this->error("Terlalu banyak percobaan login. Coba lagi dalam {$seconds} detik.", 429);
+        }
+
+        if (RateLimiter::tooManyAttempts($accountThrottleKey, 15)) {
+            $seconds = RateLimiter::availableIn($accountThrottleKey);
+
+            return $this->error("Akun sementara dikunci karena terlalu banyak percobaan login gagal. Coba lagi dalam {$seconds} detik.", 429);
         }
 
         $user = User::with('role')
@@ -39,10 +46,12 @@ class AuthController extends ApiController
 
         if (! $user || ! Hash::check($request->password, $user->password)) {
             RateLimiter::hit($throttleKey, 60);
+            RateLimiter::hit($accountThrottleKey, 300);
             throw ValidationException::withMessages(['email' => ['Email atau password salah.']]);
         }
 
         RateLimiter::clear($throttleKey);
+        RateLimiter::clear($accountThrottleKey);
 
         if ($user->status !== 'aktif') {
             return $this->error('Akun Anda tidak aktif. Hubungi administrator.', 403);

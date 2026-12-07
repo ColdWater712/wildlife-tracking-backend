@@ -85,14 +85,14 @@ $routes = function () {
         // ------------------------------------------------------------ Auth & profil
         Route::post('logout', [AuthController::class, 'logout']);
         Route::post('auth/logout', [AuthController::class, 'logout']);
-        Route::post('auth/refresh', [AuthController::class, 'refresh']);
+        Route::post('auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:20,1,auth-refresh');
         Route::get('me', [AuthController::class, 'me']);
         Route::get('auth/me', [AuthController::class, 'me']);
         Route::get('users/me', [UserController::class, 'me']);
         Route::patch('me', [UserController::class, 'updateProfile']);
         Route::patch('users/me', [UserController::class, 'updateProfile']);
-        Route::put('me/password', [UserController::class, 'changePassword']);
-        Route::put('users/me/password', [UserController::class, 'changePassword']);
+        Route::put('me/password', [UserController::class, 'changePassword'])->middleware('throttle:10,1,password-change');
+        Route::put('users/me/password', [UserController::class, 'changePassword'])->middleware('throttle:10,1,password-change');
 
         // ------------------------------------------------------------ Dashboard
         Route::middleware('permission:view_data')->group(function () {
@@ -229,7 +229,7 @@ $routes = function () {
             }
 
             Route::post('gps-readings', [GpsReadingController::class, 'store']);
-            Route::post('gps-readings/bulk', [GpsReadingController::class, 'bulk']);
+            Route::post('gps-readings/bulk', [GpsReadingController::class, 'bulk'])->middleware('throttle:30,1,gps-bulk');
 
             Route::post('animal-geo-zone-visits', [AnimalGeoZoneController::class, 'store']);
 
@@ -307,14 +307,14 @@ $routes = function () {
         // ------------------------------------------------------------ Laporan agregat
         Route::middleware('permission:view_reports')->group(function () {
             Route::get('aggregate-reports', [AggregateReportController::class, 'index']);
-            Route::post('aggregate-reports/generate', [AggregateReportController::class, 'generate']);
+            Route::post('aggregate-reports/generate', [AggregateReportController::class, 'generate'])->middleware('throttle:10,1,aggregate-report');
             Route::get('aggregate-reports/{id}', [AggregateReportController::class, 'show']);
             Route::get('aggregate-reports/{id}/download', [AggregateReportController::class, 'download']);
         });
         Route::delete('aggregate-reports/{id}', [AggregateReportController::class, 'destroy'])->middleware('permission:delete_data');
 
         // ------------------------------------------------------------ Ekspor
-        Route::middleware('permission:export_data')->prefix('export')->group(function () {
+        Route::middleware(['permission:export_data', 'throttle:30,1,export'])->prefix('export')->group(function () {
             Route::get('gps/csv', [ExportController::class, 'gpsCsv']);
             Route::get('gps/geojson', [ExportController::class, 'gpsGeoJson']);
             Route::get('animals/csv', [ExportController::class, 'animalsCsv']);

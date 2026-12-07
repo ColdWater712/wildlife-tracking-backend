@@ -46,6 +46,10 @@ class AggregateReportController extends ApiController
 
         [$start, $end] = $this->period($data['report_type'], $data['period_start'] ?? null, $data['period_end'] ?? null);
 
+        if (Carbon::parse($start)->diffInDays(Carbon::parse($end)) > 366) {
+            return $this->error('Rentang periode laporan maksimal 366 hari.', 422);
+        }
+
         $existing = AggregateReport::query()
             ->where('report_type', $data['report_type'])
             ->whereDate('period_start', $start)
@@ -116,30 +120,32 @@ class AggregateReportController extends ApiController
     private function toCsv(string $type, string $start, string $end, array $data): string
     {
         $handle = fopen('php://temp', 'r+');
-        fputcsv($handle, ['Laporan Agregat Wildlife Tracking']);
-        fputcsv($handle, ['Tipe', $type]);
-        fputcsv($handle, ['Periode', "{$start} s/d {$end}"]);
-        fputcsv($handle, ['Dibuat', now()->toDateTimeString()]);
-        fputcsv($handle, []);
-        fputcsv($handle, ['Statistik', 'Nilai']);
+        $put = static fn (array $row) => fputcsv($handle, array_map(fn ($v) => ExportController::csvCell($v), $row));
+
+        $put(['Laporan Agregat Wildlife Tracking']);
+        $put(['Tipe', $type]);
+        $put(['Periode', "{$start} s/d {$end}"]);
+        $put(['Dibuat', now()->toDateTimeString()]);
+        $put([]);
+        $put(['Statistik', 'Nilai']);
         foreach ($data['statistics'] as $key => $value) {
-            fputcsv($handle, [$key, $value]);
+            $put([$key, $value]);
         }
-        fputcsv($handle, []);
-        fputcsv($handle, ['Spesies', 'Nama Ilmiah', 'Jumlah Individu', 'Status Konservasi']);
+        $put([]);
+        $put(['Spesies', 'Nama Ilmiah', 'Jumlah Individu', 'Status Konservasi']);
         foreach ($data['species_breakdown'] as $row) {
-            fputcsv($handle, [$row['common_name'], $row['scientific_name'], $row['count'], $row['status']]);
+            $put([$row['common_name'], $row['scientific_name'], $row['count'], $row['status']]);
         }
-        fputcsv($handle, []);
-        fputcsv($handle, ['Jenis Insiden', 'Jumlah']);
+        $put([]);
+        $put(['Jenis Insiden', 'Jumlah']);
         foreach ($data['incidents_by_type'] as $typeName => $count) {
-            fputcsv($handle, [$typeName, $count]);
+            $put([$typeName, $count]);
         }
         foreach ($data['ai_insights'] as $section => $rows) {
-            fputcsv($handle, []);
-            fputcsv($handle, ["AI: {$section}", 'Jumlah']);
+            $put([]);
+            $put(["AI: {$section}", 'Jumlah']);
             foreach ($rows as $key => $count) {
-                fputcsv($handle, [$key, $count]);
+                $put([$key, $count]);
             }
         }
         rewind($handle);

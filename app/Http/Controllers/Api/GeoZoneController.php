@@ -8,6 +8,7 @@ use App\Models\GeoZone;
 use App\Models\TrackingDevice;
 use App\Services\GeoService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class GeoZoneController extends ApiController
 {
@@ -111,7 +112,7 @@ class GeoZoneController extends ApiController
 
         $data = $request->validate([
             'zone_name' => "{$required}|string|max:150",
-            'zone_type' => "{$required}|string|max:50",
+            'zone_type' => [$required, 'string', Rule::in(self::ZONE_TYPES)],
             'center_lat' => 'nullable|numeric|between:-90,90|required_with:center_lon,radius_km',
             'center_lon' => 'nullable|numeric|between:-180,180|required_with:center_lat,radius_km',
             'radius_km' => 'nullable|numeric|min:0.001|max:1000',

@@ -9,6 +9,7 @@ use App\Models\Notification;
 use App\Models\TrackingDevice;
 use App\Services\DeviceHealthService;
 use App\Services\MonitoringStatsService;
+use App\Services\NotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -32,20 +33,33 @@ class DashboardController extends ApiController
                     ->get(['device_id', 'device_type', 'animal_id', 'model', 'battery_level', 'signal_strength', 'device_condition']),
                 'latest_threats' => AiPrediction::query()
                     ->with(['media.zone', 'media.device'])
+                    ->where('processing_status', 'completed')
                     ->whereIn('threat_level', ['high', 'critical'])
+                    ->where(function ($q) {
+                        $q->whereNull('verification_status')
+                            ->orWhereNotIn('verification_status', ['rejected', 'false_positive']);
+                    })
                     ->latest('processed_at')->limit(5)->get(),
                 'latest_incidents' => IncidentReport::query()->with(['animal', 'zone'])->latest('timestamp')->limit(5)->get(),
                 'latest_readings' => GpsReading::query()->with(['device.animal'])->latest('recorded_at')->limit(5)->get(),
             ];
         });
 
+        $roleName = $request->user()?->role?->name_role;
+        $allowedNotifTypes = NotificationService::allowedTypesForRole($roleName);
+
         $latestNotifications = Notification::query()
             ->where('user_id', $userId)
+            ->whereIn('notification_type', $allowedNotifTypes)
             ->latest('created_at')
             ->limit(5)
             ->get();
 
-        $unreadCount = Notification::where('user_id', $userId)->where('is_read', false)->count();
+        $unreadCount = Notification::query()
+            ->where('user_id', $userId)
+            ->whereIn('notification_type', $allowedNotifTypes)
+            ->where('is_read', false)
+            ->count();
 
         return $this->success([
             ...$shared,

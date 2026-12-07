@@ -120,6 +120,12 @@ class IncidentReportController extends ApiController
     public function uploadMedia(Request $request, AiPredictionService $ai, int $id)
     {
         $incident = IncidentReport::findOrFail($id);
+        $user = $request->user();
+
+        if ((int) $incident->user_id !== (int) $user->user_id && ! $user->hasPermission('delete_data')) {
+            return $this->error('Hanya pelapor atau administrator yang dapat mengunggah media ke laporan ini.', 403);
+        }
+
         $request->validate([
             'file' => 'required|file|mimes:jpg,jpeg,png,webp,mp4,mov,webm,wav,mp3,m4a,ogg,flac|max:51200',
             'analyze' => 'sometimes|boolean',

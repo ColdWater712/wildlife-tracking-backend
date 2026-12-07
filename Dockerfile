@@ -37,13 +37,19 @@ ENV APACHE_DOCUMENT_ROOT=/var/www/html/public \
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
     && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
 
-# Increase upload, memory, and OPcache performance for production
+# Increase upload, memory, OPcache, and hide PHP/Apache version fingerprints
 RUN { \
+      echo 'expose_php=Off'; \
       echo 'upload_max_filesize=55M'; \
       echo 'post_max_size=60M'; \
       echo 'memory_limit=512M'; \
       echo 'max_execution_time=120'; \
     } > /usr/local/etc/php/conf.d/uploads.ini \
+    && { \
+      echo 'ServerTokens Prod'; \
+      echo 'ServerSignature Off'; \
+    } > /etc/apache2/conf-available/security-hardening.conf \
+    && a2enconf security-hardening \
     && { \
       echo 'opcache.enable=1'; \
       echo 'opcache.validate_timestamps=0'; \

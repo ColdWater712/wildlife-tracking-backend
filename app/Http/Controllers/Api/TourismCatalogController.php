@@ -176,7 +176,12 @@ class TourismCatalogController extends ApiController
         $route = TourRoute::where('slug', $slug)->where('is_active', true)->firstOrFail();
 
         $aiAlerts = AiPrediction::query()
+            ->where('processing_status', 'completed')
             ->whereIn('threat_level', ['medium', 'high', 'critical'])
+            ->where(function ($q) {
+                $q->whereNull('verification_status')
+                    ->orWhereNotIn('verification_status', ['rejected', 'false_positive']);
+            })
             ->orderByDesc('processed_at')
             ->orderByDesc('prediction_id')
             ->limit(5)

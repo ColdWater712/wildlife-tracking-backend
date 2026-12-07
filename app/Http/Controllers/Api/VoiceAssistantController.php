@@ -30,6 +30,19 @@ class VoiceAssistantController extends Controller
         // Resolve authenticated Sanctum user if token is provided (route also works for guests on /login).
         $user = $request->user('sanctum');
         if ($user) {
+            $abilities = $user->currentAccessToken()?->abilities ?? [];
+            $isDeviceToken = collect($abilities)->contains(
+                fn ($ability) => is_string($ability) && str_starts_with($ability, 'device:')
+            );
+            if ($isDeviceToken) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token perangkat tidak diizinkan mengakses asisten suara.',
+                    'data' => null,
+                    'errors' => null,
+                ], 403);
+            }
+
             $user->loadMissing('role:role_id,name_role');
         }
 
