@@ -320,8 +320,9 @@ Spesies yang dipantau di sistem (prioritaskan jika cocok):
 {$detections}
 
 ATURAN KONSISTENSI PENTING:
-- Jika Anda mengenali atau menyebut nama hewan/satwa di "summary" (baik 1 hewan maupun beberapa jenis hewan berbeda dalam satu foto), Anda WAJIB mengisi "animal_detected": true, "species_common_name" (pisahkan koma jika lebih dari 1 spesies), "detected_species" (array semua spesies yang terlihat), dan "confidence" minimal 0.75 sesuai keyakinan visual.
-- JANGAN mengembalikan "unknown" atau null pada "species_common_name" bila Anda berhasil mendeskripsikan hewannya pada "summary".
+- Jika Anda mengenali atau menyebut nama hewan/satwa di "summary" (baik 1 hewan maupun beberapa jenis hewan berbeda dalam satu foto, meskipun hanya terlihat sebagian tubuh atau sedikit buram), JANGAN ragu-ragu dan JANGAN memberi label "unknown".
+- Anda WAJIB mengisi "animal_detected": true, "species_common_name" (nama umum spesies tanpa kata keraguan seperti "kemungkinan/diduga"; pisahkan koma jika lebih dari 1 spesies), "detected_species" (array semua spesies yang terlihat), dan "confidence" minimal 0.78 sesuai keyakinan visual.
+- JANGAN mengembalikan "unknown" atau null pada "species_common_name" bila Anda berhasil mendeskripsikan atau menebak hewannya pada "summary".
 
 Analisis gambar dan balas HANYA satu objek JSON valid dengan kunci berikut:
 {
@@ -377,15 +378,15 @@ PROMPT;
             ->take(30)->values()->all();
 
         $explicitAnimalFlag = array_key_exists('animal_detected', $json) ? (bool) $json['animal_detected'] : null;
-        $rawCommon = $explicitAnimalFlag === false ? null : $this->cleanSpeciesLabel($json['species_common_name'] ?? $json['label'] ?? null);
-        $scientific = $explicitAnimalFlag === false ? null : $this->cleanSpeciesLabel($json['species_scientific_name'] ?? null);
+        $rawCommon = $this->cleanSpeciesLabel($json['species_common_name'] ?? $json['label'] ?? null);
+        $scientific = $this->cleanSpeciesLabel($json['species_scientific_name'] ?? null);
         $summary = $this->str($json['summary'] ?? null);
         $conditionNotes = $this->str($json['condition_notes'] ?? null);
         $behaviorNotes = $this->str($json['behavior_notes'] ?? null);
         $distinctiveFeatures = $this->str($json['distinctive_features'] ?? null);
 
         $explicitList = [];
-        if ($explicitAnimalFlag !== false && is_array($json['detected_species'] ?? null)) {
+        if (is_array($json['detected_species'] ?? null)) {
             foreach ($json['detected_species'] as $entry) {
                 $cleaned = $this->cleanSpeciesLabel($entry);
                 if ($cleaned !== null) {
@@ -400,14 +401,12 @@ PROMPT;
         // Kumpulkan label hewan dari array objects (abaikan manusia/kendaraan/generik).
         $objectLabels = [];
         $objectMaxScore = 0.0;
-        if ($explicitAnimalFlag !== false) {
-            foreach ($objects as $obj) {
-                $cleanedObj = $this->cleanSpeciesLabel($obj['label'] ?? null);
-                if ($cleanedObj !== null) {
-                    $objectLabels[] = $cleanedObj;
-                    if (isset($obj['score'])) {
-                        $objectMaxScore = max($objectMaxScore, (float) $obj['score']);
-                    }
+        foreach ($objects as $obj) {
+            $cleanedObj = $this->cleanSpeciesLabel($obj['label'] ?? null);
+            if ($cleanedObj !== null) {
+                $objectLabels[] = $cleanedObj;
+                if (isset($obj['score'])) {
+                    $objectMaxScore = max($objectMaxScore, (float) $obj['score']);
                 }
             }
         }
@@ -578,6 +577,17 @@ PROMPT;
         if ($clean === null) {
             return null;
         }
+        // Buang kata keraguan/kualifikasi agar tebakan hewan yang benar tidak ditolak atau gagal cocok.
+        $clean = preg_replace(
+            '/^(?:(?:kemungkinan|diduga|mungkin|sepertinya|tampaknya|mirip|seekor|beberapa|spesies|satwa|hewan|possible|possibly|probably|likely|maybe|suspected|a|an|the)\s+)+/iu',
+            '',
+            $clean,
+        ) ?? $clean;
+        $clean = preg_replace('/\s*\((?:kemungkinan|diduga|possible|likely|uncertain|\?)\)\s*$/iu', '', $clean) ?? $clean;
+        $clean = trim($clean, " \t\n\r\0\x0B?:.");
+        if ($clean === '') {
+            return null;
+        }
         $lower = mb_strtolower($clean);
         if (in_array($lower, self::GENERIC_LABELS, true)) {
             return null;
@@ -593,9 +603,9 @@ PROMPT;
             return false;
         }
 
-        // Hindari false-positive untuk frasa seperti "tidak ada satwa lain" / "tidak ada hewan lainnya" / "tanpa ada hewan lain"
+        // Hindari false-positive untuk frasa seperti "tidak ada satwa lain" / "no other animals"
         $stripped = preg_replace(
-            '/(?:tidak\s+(?:ada|terlihat|ditemukan|tampak)|tanpa\s+(?:ada|adanya)?)\s+(?:satwa|hewan|binatang)\s+lain(?:nya)?/u',
+            '/(?:(?:tidak\s+(?:ada|terlihat|ditemukan|tampak)|tanpa\s+(?:ada|adanya)?)\s+(?:satwa|hewan|binatang)\s+lain(?:nya)?|\b(?:no|without)\s+other\s+animals?\b)/u',
             '',
             $combined,
         ) ?? $combined;

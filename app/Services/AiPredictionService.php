@@ -239,7 +239,7 @@ class AiPredictionService
         );
 
         $status = match (true) {
-            $r['animal_detected'] && ($r['species'] !== null || ($r['species_common_name'] ?? null) !== null) => 'completed',
+            $r['animal_detected'] && ($r['species'] !== null || ($r['species_common_name'] ?? null) !== null || ($r['species_scientific_name'] ?? null) !== null) => 'completed',
             ! $r['animal_detected'] && AiPrediction::threatRank($threat) > 0 => 'completed',
             ! $r['animal_detected'] && $faces !== [] => 'completed',
             default => 'unrecognized',
